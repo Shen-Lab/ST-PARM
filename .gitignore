@@ -1,0 +1,166 @@
+# -----------------------------
+# 0) Ignore EVERYTHING by default
+# -----------------------------
+*
+
+# Allow traversing directories so un-ignores below can match deep files
+!*/
+
+# Always keep the .gitignore itself
+!.gitignore
+
+# -----------------------------
+# 1) Include only code & scripts
+#    (add more extensions if you want)
+# -----------------------------
+!*.py
+!*.sh
+!*.bash
+!*.zsh
+!*.ps1
+
+# Build/test/dev scripts & metadata
+!Makefile
+!makefile
+!CMakeLists.txt
+!*.cmake
+!*.mk
+!*.env.example
+!environment.yml
+!requirements*.txt
+!pyproject.toml
+!setup.cfg
+!setup.py
+!Pipfile
+!Pipfile.lock
+!*.yml
+!*.yaml
+
+# Top-level docs/readmes (optional to include)
+!README
+!README.*
+!LICENSE
+!COPYING
+!NOTICE
+!*.md
+!*.rst
+!docs/**/*.md
+!docs/**/*.rst
+
+# -----------------------------
+# 2) STILL ignore compiled/byproducts
+# -----------------------------
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.pyo
+*.so
+*.dylib
+*.dll
+*.o
+*.a
+*.out
+*.obj
+
+# Notebooks & checkpoints (treat as data; remove if you want to publish notebooks)
+*.ipynb
+.ipynb_checkpoints/
+
+# -----------------------------
+# 3) Data / artifacts / logs — keep OUT of git
+# -----------------------------
+# checkpoints, weights, models
+ckpts/
+**/ckpts/
+**/ckpts_*/
+**/final_checkpoint/
+**/checkpoints/
+**/checkpoint*/
+**/weights/
+**/models/
+*.pt
+*.bin
+*.safetensors
+*.ckpt
+*.onnx
+*.h5
+*.pth
+tokenizer.model
+
+# symlink buckets to checkpoints (seen in your tree)
+code/ckpts_sele*/
+code/ckpts_sele*/
+
+# logs & run dirs
+logs/
+**/logs/
+log/
+**/log/
+job_out/
+jobs/**/out/
+*.log
+*.err
+*.stderr
+*.stdout
+
+# W&B and similar experiment trackers
+wandb/
+**/wandb/
+code/training/wandb/
+
+# caches / tmp
+.cache/
+**/.cache/
+tmp/
+**/tmp/
+**/cache/
+**/.mypy_cache/
+**/.pytest_cache/
+**/.ruff_cache/
+**/.DS_Store
+.DS_Store
+
+# -----------------------------
+# 4) Datasets and eval outputs
+# -----------------------------
+data/
+**/data/
+**/datasets/
+**/evaluation/**/results/
+**/evaluation/**/cache/
+*.jsonl
+*.parquet
+*.csv
+*.tsv
+
+# -----------------------------
+# 5) Build artifacts / eggs
+# -----------------------------
+build/
+dist/
+site/
+*.egg-info/
+**/*.egg-info/
+.eggs/
+safe-rlhf/build/
+safe-rlhf/**/build/
+language-model-arithmetic/**/build/
+peft/**/build/
+
+# -----------------------------
+# 6) Vendored third-party code (optional to keep out)
+#    Remove these lines if you actually want to commit your local vendor copies.
+# -----------------------------
+peft/
+safe-rlhf/
+language-model-arithmetic/
+
+# -----------------------------
+# 7) IDE/editor files
+# -----------------------------
+.vscode/
+.vscode-*
+.idea/
+*.iml
+*.code-workspace
+
