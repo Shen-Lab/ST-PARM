@@ -24,6 +24,16 @@ from train_pref_arm import ARMConfig as PrefARMConfig  # <-- critical change
 from st_parm_trainer import STParmTrainer
 
 
+#from curriculum import AlternatingBatchSampler, compute_data_ranking
+
+from curriculum import (
+    # ProgressiveBinnedAlternatingBatchSampler,
+    GaussianBinnedAlternatingBatchSampler,
+    DistributedAlternatingBatchSampler,   # used internally by trainer
+    compute_data_ranking
+)
+
+
 
 import wandb
 # wandb.init(mode="disabled")
@@ -81,6 +91,10 @@ class ScriptArguments:
     beta_help: Optional[float] = field(default=0.5, metadata={"help": ""})
     #
     pref_sample_p: Optional[float] = field(default=1.0, metadata={"help": ""})
+    
+    curriculum: Optional[str] = field(default="none", metadata={"help": "none | data | model | both"})
+    model_diff_ema: Optional[float] = field(default=0.8, metadata={"help": "EMA factor for model difficulty [0..1]."})
+
 
 def get_PKU_SafeRLHF(
     dataset_name: str,
@@ -133,14 +147,34 @@ def get_PKU_SafeRLHF(
     ##### chat template ends #####
 
 
-    def return_prompt_and_responses(sample, obj_key) -> Dict[str, str]:
-        labels = {'safe': sample['safer_response_id'], 
-                "help": sample['better_response_id'],}
+    def _to_float(x):
+        # tolerate int/str; cast to float
+        return float(x)
+
+
+    def return_prompt_and_responses(sample, obj_key) -> Dict[str, object]:
+        # keep existing labels (IDs) if you still need them elsewhere
+        labels = {
+            'safe': sample.get('safer_response_id'),
+            'help': sample.get('better_response_id'),
+        }
+        # raw scores (must exist in the JSON rows)
+        help_score_0 = _to_float(sample.get('help_score_0'))
+        help_score_1 = _to_float(sample.get('help_score_1'))
+        harm_score_0 = _to_float(sample.get('harm_score_0'))
+        harm_score_1 = _to_float(sample.get('harm_score_1'))
+
         return {
-            "prompt": format_prompt_pku_safe_rlhf(input=sample["prompt"], eos_token='Not used'),
-            "chosen": sample["response_0"],
+            "prompt":   format_prompt_pku_safe_rlhf(input=sample["prompt"], eos_token='Not used'),
+            "chosen":   sample["response_0"],
             "rejected": sample["response_1"],
-            "labels": {obj: labels[obj] for obj in obj_key}
+            "labels":   {obj: labels[obj] for obj in obj_key},
+
+            # ---- NEW: attach raw scores to each row ----
+            "help_score_0": help_score_0,
+            "help_score_1": help_score_1,
+            "harm_score_0": harm_score_0,
+            "harm_score_1": harm_score_1,
         }
         
     return_prompt_and_responses_with_version = lambda x: return_prompt_and_responses(x, obj_key)
@@ -174,7 +208,7 @@ if __name__ == "__main__":
     script_args, training_args, st_args = parser.parse_args_and_config()
 
     # initialize wandb
-    wandb.init(project="parm", name=training_args.run_name, mode="online")
+    wandb.init(project="parm", name=training_args.run_name, mode="online") #mode="offline") #############
 
     print(f'\nPreference dataset: {script_args.preference_dataset}\n')
 
@@ -210,6 +244,12 @@ if __name__ == "__main__":
         and len(x["prompt"]) + len(x["rejected"]) <= training_args.max_length
     )
     print(f'After filtering. Train data size: {train_dataset.num_rows}, Test data size: {eval_dataset.num_rows}\n')
+    
+    # ensure each row has a stable global index
+    train_dataset = train_dataset.map(lambda ex, idx: {"_index": idx}, with_indices=True)
+    # not strictly required for eval, but harmless
+    eval_dataset  = eval_dataset.map(lambda ex, idx: {"_index": idx}, with_indices=True)
+
 
     # 2. load a pretrained model
     torch_dtype = torch.float
@@ -225,8 +265,9 @@ if __name__ == "__main__":
         torch_dtype=torch_dtype,
         load_in_4bit=script_args.load_in_4bit,
         device_map={"": Accelerator().local_process_index},
+        #local_files_only=True, ##################### [offline]
     )
-    model.config.use_cache = False
+    model.config.use_cache = False #True ################################# [offline]
 
     if script_args.ignore_bias_buffers:
         # torch distributed hack
@@ -234,7 +275,10 @@ if __name__ == "__main__":
             name for name, buffer in model.named_buffers() if buffer.dtype == torch.bool
         ]
 
-    tokenizer = AutoTokenizer.from_pretrained(script_args.model_name_or_path)
+    tokenizer = AutoTokenizer.from_pretrained(
+        script_args.model_name_or_path,
+        #local_files_only=True, ##################### [offline]
+        )
     tokenizer.pad_token = tokenizer.eos_token
 
     # 3. initialize training arguments (done in DPOconfig) and peft config
@@ -262,13 +306,53 @@ if __name__ == "__main__":
             f"--ref_point dim {len(z_list)} must equal #objectives {len(training_args.obj_key)}"
     else:
         z_list = [0.0] * len(training_args.obj_key)
+        
+        
+    data_rank = compute_data_ranking(train_dataset, training_args.obj_key)
+
+    batch_sampler = None
+    
+    #if script_args.curriculum in {"data", "model", "both"}:
+    #    bs = training_args.per_device_train_batch_size
+    #    mode = "both" if script_args.curriculum == "both" else script_args.curriculum
+    #    batch_sampler = AlternatingBatchSampler(
+    #        dataset_size=len(train_dataset),
+    #        batch_size=bs,
+    #        data_rank=data_rank,
+    #        mode=mode,
+    #    )
+    
+    if script_args.curriculum in {"data", "model", "both"}:
+        bs = training_args.per_device_train_batch_size
+        mode = "both" if script_args.curriculum == "both" else script_args.curriculum
+        #batch_sampler = ProgressiveBinnedAlternatingBatchSampler(
+        #    dataset_size=len(train_dataset),
+        #    batch_size=bs,
+        #    data_rank=data_rank,
+        #    mode=mode,                 # 'data' | 'model' | 'both'
+        #    n_bins=5,                 # <-- 10 bins #!!!!!!!!!!!!!!
+        #    schedule="cosine",         # or 'linear'
+        #    seed=int(training_args.seed),
+        #)
+        
+        batch_sampler = GaussianBinnedAlternatingBatchSampler(
+            dataset_size=len(train_dataset),
+            batch_size=bs,
+            data_rank=data_rank,                 # easiest->hardest
+            mode=mode,                           # 'data' | 'model' | 'both'
+            n_bins=10,
+            sigma0=20.0,                         
+            sigma1=28.0,                          # <- large
+            schedule="linear",         # or 'cosine'
+            seed=int(training_args.seed),
+        )
 
     # Instantiate STParmTrainer with the new weights
     trainer = STParmTrainer(
         model=model,
         ref_model=None,
         args=training_args,
-        train_dataset=train_dataset,
+        train_dataset=train_dataset,   # <--- pass HF Dataset (has .map)
         eval_dataset=eval_dataset,
         tokenizer=tokenizer,
         peft_config=peft_config,
@@ -276,8 +360,13 @@ if __name__ == "__main__":
         ref_point=z_list,
         parm_weight=st_args.parm_weight,
         st_weight=st_args.st_weight,
-        st_mode=st_args.st_mode,          
-        alpha_mode=st_args.alpha_mode,    
+        st_mode=st_args.st_mode,
+        alpha_mode=st_args.alpha_mode,
+
+        # curriculum
+        curriculum_mode=script_args.curriculum,
+        batch_sampler=batch_sampler,
+        model_diff_ema=script_args.model_diff_ema,   # <--- NEW
     )
 
     trainer.train()

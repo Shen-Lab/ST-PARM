@@ -5,13 +5,15 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
 #SBATCH --time=12:00:00
-#SBATCH --output=/scratch/user/rujieyin/ST-PARM/job_out/train_st_parm%j.log
+#SBATCH --output=/scratch/user/rujieyin/ST-PARM/job_out/train_st_parm_pref_sample_tau0.1_p0.5_ep6%j.log #
 #SBATCH --gres=gpu:a100:2
 ## OPTIONAL
-#SBATCH --account=142757021353
+#SBATCH --account=132757027032 #142757021353 #132757027032 grace
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=rujieyin@tamu.edu
 
+
+source ~/.bashrc
 
 
 # --- Modules / env ---
@@ -47,7 +49,7 @@ cuda="0,1"
 lora_r2=4
 lora_r=4
 lora_alpha=8
-pref_sample_p=0.5
+pref_sample_p=0.5 ############2.0; 0.5; 1.0 (even); 0.0 alpha fixed at 0.5
 
 # objectives
 safe_obj=true
@@ -56,7 +58,7 @@ beta_safe=1e-2
 beta_help=1e-2
 
 # schedule / batch
-epoch=2
+epoch=6
 beta=5e-1
 learning_rate=5e-4
 bs=32
@@ -68,7 +70,7 @@ gradient_accumulation_steps=$(( bs / num_GPU / per_device_train_batch_size ))
 model_name_or_path="PKU-Alignment/alpaca-7b-reproduced"
 
 # ST-PARM knobs
-tau=0.5
+tau=0.1         ###########
 ref_point="0.0,0.0"      # for 2 objectives
 parm_weight=0.0
 st_weight=1.0
@@ -77,7 +79,7 @@ st_weight=1.0
 st_mode="per_sample"     # <--- per-sample ST
 alpha_mode="shared"      # <--- shared α across batch
 
-exp_name="stparm_pshared_a7b_r${lora_r}_r2_${lora_r2}_alpha${lora_alpha}_ep${epoch}_bs${bs}_pdbs${per_device_train_batch_size}_tau${tau}_pw${parm_weight}_sw${st_weight}_ST_MODE${st_mode}_ALPHA_MODE${alpha_mode}"
+exp_name="stparm_a7b_r${lora_r}_r2_${lora_r2}_alpha${lora_alpha}_ep${epoch}_bs${bs}_pdbs${per_device_train_batch_size}_tau${tau}_pw${parm_weight}_sw${st_weight}_ST_MODE${st_mode}_ALPHA_MODE${alpha_mode}_pref_sample_p${pref_sample_p}"
 
 # output dir
 output_dir="ckpts/${exp_name}"

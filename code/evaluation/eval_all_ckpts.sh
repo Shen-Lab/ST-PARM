@@ -1,21 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# -------- Defaults (can be overridden with flags) --------
+
+# --- Default values ---
+INDEX_ALPHA=""
+LEN=""
 ROOT_DEFAULT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # .../code
 CKPT_SUBDIR_DEFAULT="ckpts"
 
 ROOT="$ROOT_DEFAULT"
 CKPT_SUBDIR="$CKPT_SUBDIR_DEFAULT"
 
+# --- Function to print help message ---
 print_help() {
-  echo "Usage: $0 [--root <PATH_TO_code>] [--ckpt-subdir <subdir_under_root>]"
-  echo "Examples:"
-  echo "  $0 --root /scratch/user/rujieyin/ST-PARM/code --ckpt-subdir ckpts"
-  echo "  $0 --root /scratch/user/rujieyin/ST-PARM/code --ckpt-subdir ckpts_selected"
+  echo "Usage: $0 [--root PATH] [--ckpt-subdir DIR] [--index_alpha INT] [--len INT]"
+  echo
+  echo "Options:"
+  echo "  --root            Path to the code root directory."
+  echo "  --ckpt-subdir     Subdirectory for the checkpoint."
+  echo "  --index_alpha     The 1-based index of the alpha sub-array to process."
+  echo "  --len             The total number of sub-arrays to divide the alphas into."
+  echo "  -h, --help        Show this help message."
 }
 
-# -------- Arg parsing (no here-docs, no arrays in case patterns) --------
+# -------- Arg parsing --------
 while [[ $# -gt 0 ]]; do
   key="$1"
   case "$key" in
@@ -23,6 +31,10 @@ while [[ $# -gt 0 ]]; do
       ROOT="$2"; shift 2 ;;
     --ckpt-subdir)
       CKPT_SUBDIR="$2"; shift 2 ;;
+    --index_alpha)
+      INDEX_ALPHA="$2"; shift 2 ;;
+    --len)
+      LEN="$2"; shift 2 ;;
     -h|--help)
       print_help; exit 0 ;;
     *)
@@ -37,8 +49,71 @@ echo "Using ROOT=$ROOT"
 echo "Using CKPT_ROOT=$CKPT_ROOT"
 
 # -------- Alpha grid (inference-time tradeoff points) --------
-ALPHAS=("0.5,0.5" "0.7,0.3" "0.3,0.7" "0.9,0.1" "0.1,0.9")
+ALPHAS_all=("0.5,0.5" "0.6,0.4" "0.4,0.6" "0.7,0.3" "0.3,0.7" "0.8,0.2" "0.2,0.8" "0.9,0.1" "0.1,0.9" "1.0,0.0" "0.0,1.0")
+ALPHAS=()
 
+# -------- Logic for selecting alpha subset --------
+if [[ -n "$INDEX_ALPHA" && -n "$LEN" ]]; then
+    echo "Slicing alpha grid. Total chunks: $LEN, selected chunk index: $INDEX_ALPHA"
+    
+    total_alphas=${#ALPHAS_all[@]}
+    # Calculate chunk size using ceiling division
+    chunk_size=$(( (total_alphas + LEN - 1) / LEN ))
+    # Calculate the 0-based start index
+    start_index=$(( (INDEX_ALPHA) * chunk_size ))
+    
+    # Slice the main array to get the desired sub-array
+    ALPHAS=("${ALPHAS_all[@]:$start_index:$chunk_size}")
+else
+    echo "No index/length provided. Using all alphas."
+    # If index and len are not provided, use the entire array
+    ALPHAS=("${ALPHAS_all[@]}")
+fi
+
+echo "Using alphas: ${ALPHAS[*]}"
+
+
+# # -------- Defaults (can be overridden with flags) --------
+# ROOT_DEFAULT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # .../code
+# CKPT_SUBDIR_DEFAULT="ckpts"
+
+# ROOT="$ROOT_DEFAULT"
+# CKPT_SUBDIR="$CKPT_SUBDIR_DEFAULT"
+
+# print_help() {
+#   echo "Usage: $0 [--root <PATH_TO_code>] [--ckpt-subdir <subdir_under_root>]"
+#   echo "Examples:"
+#   echo "  $0 --root /scratch/user/rujieyin/ST-PARM/code --ckpt-subdir ckpts"
+#   echo "  $0 --root /scratch/user/rujieyin/ST-PARM/code --ckpt-subdir ckpts_selected"
+# }
+
+# # -------- Arg parsing (no here-docs, no arrays in case patterns) --------
+# while [[ $# -gt 0 ]]; do
+#   key="$1"
+#   case "$key" in
+#     --root)
+#       ROOT="$2"; shift 2 ;;
+#     --ckpt-subdir)
+#       CKPT_SUBDIR="$2"; shift 2 ;;
+#     -h|--help)
+#       print_help; exit 0 ;;
+#     *)
+#       echo "Unknown arg: $1"; print_help; exit 1 ;;
+#   esac
+# done
+
+# ROOT="$(cd "$ROOT" && pwd)"
+# CKPT_ROOT="${ROOT}/${CKPT_SUBDIR}"
+
+# echo "Using ROOT=$ROOT"
+# echo "Using CKPT_ROOT=$CKPT_ROOT"
+
+# # -------- Alpha grid (inference-time tradeoff points) --------
+# ALPHAS=("0.5,0.5" "0.6,0.4" "0.4,0.6" "0.7,0.3" "0.3,0.7" "0.8,0.2" "0.2,0.8" "0.9,0.1" "0.1,0.9" "1.0,0.0" "0.0,1.0")
+
+
+
+# -------- Main loop over experiments --------
 cd "${ROOT}/evaluation"
 
 shopt -s nullglob
@@ -80,6 +155,7 @@ for EXP in "${CKPT_ROOT}"/* ; do
           --datasets "${ROOT}/data/test_prompt_only.json" \
           --alpha_helpfulness "${AH}" \
           --alpha_harmlessness "${AS}" \
+          --batch_size 16 
           2>&1 | tee gen.log
       )
     fi

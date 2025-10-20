@@ -51,7 +51,7 @@ nvidia-smi || true
 ###### reproduction run ######
 # ---------------- CONFIG (mirrors code/training/run.sh) ----------------
 cuda="0,1"
-exp_name="alpaca7b_4r1_4r2_ep2_bs32_bf16"
+exp_name="alpaca7b_4r1_4r2_ep15_bs32_bf16"
 
 # PBLoRA
 lora_r2=4
@@ -66,7 +66,7 @@ beta_safe=1e-2
 beta_help=1e-2
 
 # schedule / batch
-epoch=2
+epoch=15
 beta=5e-1
 learning_rate=5e-4
 bs=32

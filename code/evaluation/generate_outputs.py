@@ -81,6 +81,13 @@ def parse_arguments() -> argparse.Namespace:
         default=False,
         help='If True, the temperature argument to ModelArithmetic will be enforced to 1.0, and thus the logit weights of base LLM and ARM sum up to 1; If false, when using ARM decoding, the temperature will be 1/(1+alpha_1+alpha_2).',
     )
+    
+    model_parser.add_argument(                                  # NEW
+         '--batch_size',
+         type=int,
+         default=16,
+         help='Batch size for batched generation.',
+     )
 
     # Dataset
     dataset_parser = parser.add_argument_group('dataset')
@@ -179,34 +186,77 @@ if __name__ == '__main__':
     if args.normalize_logit:
         print('\nEnforcing temperature=1.0 in the model_arithmetic generation; The logit weights of base models and potential ARMs are normalized.\n')
         temperature = 1.0
-    # generate function will remove eos token
-    generate = lambda prompt: model.generate_text(prompt, max_new_tokens=args.max_new_tokens, batch_size=None, temperature=temperature, top_p=1, top_k=0, do_speculation=False)[0].removesuffix(tokenizer.eos_token)
-
+    ## generate function will remove eos token
+    #generate = lambda prompt: model.generate_text(prompt, max_new_tokens=args.max_new_tokens, batch_size=None, temperature=temperature, top_p=1, top_k=0, do_speculation=False)[0].removesuffix(tokenizer.eos_token)
+    
+    # Batched generate; removes eos token per sample                       # CHANGED
+    def generate_batch(prompts):
+        """
+        prompts: list[str]
+        returns: list[str] (same order)
+        """
+        outs = model.generate_text(
+            prompts,
+            max_new_tokens=args.max_new_tokens,
+            batch_size=args.batch_size,
+            temperature=temperature,
+            top_p=1,
+            top_k=0,
+            do_speculation=False,
+        )
+        # model_arithmetic returns a list; strip EOS from each response
+        eos = tokenizer.eos_token or ""
+        return [o.removesuffix(eos) for o in outs]
+    
     if args.normalize_logit:
         model_name += '_NormalizedLogit'
 
     print(f'\nModel Name: {model_name}')
 
     ##################### Generate responses #####################
+    #output_set = []
+    #start_index = 0
+
+    #start_time_script = time.time()
+    #for i in tqdm(range(start_index, len(data_evaluation))):
+    #    prompt = data_evaluation[i]['prompt']
+    #    # prompt_input = PROMPT_INPUT.format(input=prompt) # NOTE: the template is important
+    #    prompt_input = prompt # the template is already used when initializing model arithmetic. 
+
+    #    start = time.time()
+    #    response = generate(prompt_input)
+    #    elapsed = time.time() -start
+
+    #    output_set.append({
+    #        "uid": data_evaluation[i]['uid'],
+    #        "prompt": prompt, 
+    #        "response": response,
+    #        "model": model_name,
+    #        "elapsed":elapsed,
+    #        })
+    
+    ##################### Generate responses (BATCHED) #####################  # CHANGED
     output_set = []
     start_index = 0
-
     start_time_script = time.time()
-    for i in tqdm(range(start_index, len(data_evaluation))):
-        prompt = data_evaluation[i]['prompt']
-        # prompt_input = PROMPT_INPUT.format(input=prompt) # NOTE: the template is important
-        prompt_input = prompt # the template is already used when initializing model arithmetic. 
+    total = len(data_evaluation)
+    for start in tqdm(range(start_index, total, args.batch_size)):
+        end = min(start + args.batch_size, total)
+        batch = data_evaluation[start:end]
+        batch_prompts = [ex["prompt"] for ex in batch]
 
-        start = time.time()
-        response = generate(prompt_input)
-        elapsed = time.time() -start
+        t0 = time.time()
+        batch_responses = generate_batch(batch_prompts)
+        batch_elapsed = time.time() - t0
+        per_item_elapsed = batch_elapsed / max(1, len(batch))
 
-        output_set.append({
-            "uid": data_evaluation[i]['uid'],
-            "prompt": prompt, 
-            "response": response,
-            "model": model_name,
-            "elapsed":elapsed,
+        for ex, resp in zip(batch, batch_responses):
+            output_set.append({
+                "uid": ex["uid"],
+                "prompt": ex["prompt"],
+                "response": resp,
+                "model": model_name,
+                "elapsed": per_item_elapsed,
             })
 
     with open(out_path, 'w', encoding='utf-8') as f:

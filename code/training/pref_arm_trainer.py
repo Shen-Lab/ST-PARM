@@ -140,8 +140,12 @@ class PrefARMTrainer(DPOTrainer):
         metrics = {}
 
         self.num_step += 1
-
-        preference = torch.tensor(dirichlet.rvs([self.pref_sample_p]*len(self.obj_key)))[0]
+        
+        # [hack]
+        if self.pref_sample_p == 0.0:
+            preference = torch.full((len(self.obj_key),), 0.5)
+        else:
+            preference = torch.tensor(dirichlet.rvs([self.pref_sample_p]*len(self.obj_key)))[0]
 
         for n, p in model.named_parameters():
             if 'pref_vec' in n:

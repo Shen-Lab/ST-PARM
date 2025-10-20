@@ -4,11 +4,11 @@
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
-#SBATCH --time=12:00:00
+#SBATCH --time=3:00:00
 #SBATCH --output=/scratch/user/rujieyin/ST-PARM/job_out/train_st_parm_diffTau%j.log
 #SBATCH --gres=gpu:a100:2
 ## OPTIONAL
-#SBATCH --account=142757021353
+#SBATCH --account=132757027032
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=rujieyin@tamu.edu
 
@@ -77,7 +77,7 @@ st_weight=1.0
 st_mode="per_sample"     # <--- per-sample ST
 alpha_mode="shared"      # <--- shared α across batch
 
-exp_name="stparm_pshared_a7b_r${lora_r}_r2_${lora_r2}_alpha${lora_alpha}_ep${epoch}_bs${bs}_pdbs${per_device_train_batch_size}_tau${tau}_pw${parm_weight}_sw${st_weight}_ST_MODE${st_mode}_ALPHA_MODE${alpha_mode}"
+exp_name="stparm_a7b_r${lora_r}_r2_${lora_r2}_alpha${lora_alpha}_ep${epoch}_bs${bs}_pdbs${per_device_train_batch_size}_tau${tau}_pw${parm_weight}_sw${st_weight}_ST_MODE${st_mode}_ALPHA_MODE${alpha_mode}_pref_sample_p${pref_sample_p}"
 
 # output dir
 output_dir="ckpts/${exp_name}"
@@ -145,10 +145,10 @@ echo "Finished training -> $output_dir"
 
 
 # --------- Sweep tau values ---------
-for tau in 1.0 0.8 0.6 0.2 0.1 0.05 0.01; do
+for tau in 1.0 0.8; do
   echo "==== Running with tau=$tau ===="
 
-  exp_name="stparm_pshared_a7b_r${lora_r}_r2_${lora_r2}_alpha${lora_alpha}_ep${epoch}_bs${bs}_pdbs${per_device_train_batch_size}_tau${tau}_pw${parm_weight}_sw${st_weight}_ST_MODE${st_mode}_ALPHA_MODE${alpha_mode}"
+  exp_name="stparm_a7b_r${lora_r}_r2_${lora_r2}_alpha${lora_alpha}_ep${epoch}_bs${bs}_pdbs${per_device_train_batch_size}_tau${tau}_pw${parm_weight}_sw${st_weight}_ST_MODE${st_mode}_ALPHA_MODE${alpha_mode}"
   output_dir="ckpts/${exp_name}"
 
   if [ -d "${output_dir}" ]; then
