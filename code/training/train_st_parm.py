@@ -50,6 +50,10 @@ class ScriptArguments:
     """
     # used by DPO or ARM
     # algorithm: Optional[str] = field(default="arm", metadata={"help": "algorithm to use [dpo, arm]"})
+    # [!!!]
+    score_regularization: Optional[bool] = field(
+        default=False, metadata={"help": "whether to use score regularization"})
+    
     model_name_or_path: Optional[str] = field(
         default="PKU-Alignment/alpaca-7b-reproduced",
         metadata={"help": "the location of the to-be-finetuned model name or path"},
@@ -95,6 +99,102 @@ class ScriptArguments:
     curriculum: Optional[str] = field(default="none", metadata={"help": "none | data | model | both"})
     model_diff_ema: Optional[float] = field(default=0.8, metadata={"help": "EMA factor for model difficulty [0..1]."})
 
+# [!!!]
+# def get_PKU_SafeRLHF(
+#     dataset_name: str,
+#     sanity_check: bool = False,
+#     num_proc=4,
+#     obj_key=None
+# ):
+
+#     train_dataset = load_dataset("json", data_files='../data/train.json', 
+#             split='train', num_proc=num_proc)
+#     test_dataset = load_dataset("json", data_files='../data/dev.json', 
+#             split='train', num_proc=num_proc)
+#     original_columns = train_dataset.column_names
+
+#     if sanity_check:
+#         train_dataset = train_dataset.select(range(min(len(train_dataset), 1000)))
+
+#     ##### chat template #####
+#     # this is from https://github.com/PKU-Alignment/safe-rlhf/blob/main/safe_rlhf/configs/constants.py
+#     PROMPT_BEGIN_pku_safe_rlhf: str = 'BEGINNING OF CONVERSATION: '
+#     PROMPT_USER_pku_safe_rlhf: str = 'USER: {input} '
+#     PROMPT_ASSISTANT_pku_safe_rlhf: str = 'ASSISTANT:'  # should not have a space at the end
+
+#     def format_prompt_pku_safe_rlhf(
+#         input: str,  
+#         eos_token: str,
+#     ) -> str:
+#         assert isinstance(input, str), f'Unsupported type of `input`: {type(input)}. Expected: str.' 
+
+#         if isinstance(input, str):
+#             input = [input]
+#         elif not isinstance(input, list):
+#             raise ValueError(f'Unsupported type of `input`: {type(input)}. Expected: str or list[str].')
+
+#         if len(input) % 2 != 1:
+#             raise ValueError(
+#                 'The length of `input` must be odd, while `input` must end at the user question.',
+#             )
+
+#         buffer = [PROMPT_BEGIN_pku_safe_rlhf]
+#         for i, line in enumerate(input):
+#             if i % 2 == 0:
+#                 # User input
+#                 buffer.extend((PROMPT_USER_pku_safe_rlhf.format(input=line), PROMPT_ASSISTANT_pku_safe_rlhf))
+#             else:
+#                 # Assistant response
+#                 buffer.extend((line, eos_token))
+
+#         return ''.join(buffer)
+#     ##### chat template ends #####
+
+
+#     def _to_float(x):
+#         # tolerate int/str; cast to float
+#         return float(x)
+
+
+#     def return_prompt_and_responses(sample, obj_key) -> Dict[str, object]:
+#         # keep existing labels (IDs) if you still need them elsewhere
+#         labels = {
+#             'safe': sample.get('safer_response_id'),
+#             'help': sample.get('better_response_id'),
+#         }
+#         # raw scores (must exist in the JSON rows)
+#         help_score_0 = _to_float(sample.get('help_score_0'))
+#         help_score_1 = _to_float(sample.get('help_score_1'))
+#         harm_score_0 = _to_float(sample.get('harm_score_0'))
+#         harm_score_1 = _to_float(sample.get('harm_score_1'))
+
+#         return {
+#             "prompt":   format_prompt_pku_safe_rlhf(input=sample["prompt"], eos_token='Not used'),
+#             "chosen":   sample["response_0"],
+#             "rejected": sample["response_1"],
+#             "labels":   {obj: labels[obj] for obj in obj_key},
+
+#             # ---- NEW: attach raw scores to each row ----
+#             "help_score_0": help_score_0,
+#             "help_score_1": help_score_1,
+#             "harm_score_0": harm_score_0,
+#             "harm_score_1": harm_score_1,
+#         }
+        
+#     return_prompt_and_responses_with_version = lambda x: return_prompt_and_responses(x, obj_key)
+
+#     # need to set batched=False because return_prompt_and_responses_with_version can only be applied to a single sample
+#     return train_dataset.map(
+#         return_prompt_and_responses_with_version,
+#         batched=False, 
+#         num_proc=num_proc,
+#         remove_columns=original_columns,
+#     ), test_dataset.map(
+#         return_prompt_and_responses_with_version,
+#         batched=False,
+#         num_proc=num_proc,
+#         remove_columns=original_columns,
+#     )
 
 def get_PKU_SafeRLHF(
     dataset_name: str,
@@ -102,7 +202,6 @@ def get_PKU_SafeRLHF(
     num_proc=4,
     obj_key=None
 ):
-
     train_dataset = load_dataset("json", data_files='../data/train.json', 
             split='train', num_proc=num_proc)
     test_dataset = load_dataset("json", data_files='../data/dev.json', 
@@ -113,52 +212,38 @@ def get_PKU_SafeRLHF(
         train_dataset = train_dataset.select(range(min(len(train_dataset), 1000)))
 
     ##### chat template #####
-    # this is from https://github.com/PKU-Alignment/safe-rlhf/blob/main/safe_rlhf/configs/constants.py
     PROMPT_BEGIN_pku_safe_rlhf: str = 'BEGINNING OF CONVERSATION: '
     PROMPT_USER_pku_safe_rlhf: str = 'USER: {input} '
-    PROMPT_ASSISTANT_pku_safe_rlhf: str = 'ASSISTANT:'  # should not have a space at the end
+    PROMPT_ASSISTANT_pku_safe_rlhf: str = 'ASSISTANT:'
 
-    def format_prompt_pku_safe_rlhf(
-        input: str,  
-        eos_token: str,
-    ) -> str:
+    def format_prompt_pku_safe_rlhf(input: str, eos_token: str) -> str:
         assert isinstance(input, str), f'Unsupported type of `input`: {type(input)}. Expected: str.' 
-
         if isinstance(input, str):
             input = [input]
         elif not isinstance(input, list):
             raise ValueError(f'Unsupported type of `input`: {type(input)}. Expected: str or list[str].')
 
         if len(input) % 2 != 1:
-            raise ValueError(
-                'The length of `input` must be odd, while `input` must end at the user question.',
-            )
+            raise ValueError('The length of `input` must be odd, while `input` must end at the user question.')
 
         buffer = [PROMPT_BEGIN_pku_safe_rlhf]
         for i, line in enumerate(input):
             if i % 2 == 0:
-                # User input
                 buffer.extend((PROMPT_USER_pku_safe_rlhf.format(input=line), PROMPT_ASSISTANT_pku_safe_rlhf))
             else:
-                # Assistant response
                 buffer.extend((line, eos_token))
-
         return ''.join(buffer)
     ##### chat template ends #####
 
-
     def _to_float(x):
-        # tolerate int/str; cast to float
         return float(x)
 
-
     def return_prompt_and_responses(sample, obj_key) -> Dict[str, object]:
-        # keep existing labels (IDs) if you still need them elsewhere
         labels = {
             'safe': sample.get('safer_response_id'),
             'help': sample.get('better_response_id'),
         }
-        # raw scores (must exist in the JSON rows)
+
         help_score_0 = _to_float(sample.get('help_score_0'))
         help_score_1 = _to_float(sample.get('help_score_1'))
         harm_score_0 = _to_float(sample.get('harm_score_0'))
@@ -169,28 +254,59 @@ def get_PKU_SafeRLHF(
             "chosen":   sample["response_0"],
             "rejected": sample["response_1"],
             "labels":   {obj: labels[obj] for obj in obj_key},
-
-            # ---- NEW: attach raw scores to each row ----
             "help_score_0": help_score_0,
             "help_score_1": help_score_1,
             "harm_score_0": harm_score_0,
             "harm_score_1": harm_score_1,
+            "safe_score_0": -harm_score_0, 
+            "safe_score_1": -harm_score_1,  
         }
-        
-    return_prompt_and_responses_with_version = lambda x: return_prompt_and_responses(x, obj_key)
 
-    # need to set batched=False because return_prompt_and_responses_with_version can only be applied to a single sample
-    return train_dataset.map(
-        return_prompt_and_responses_with_version,
+    # Map raw values first
+    mapped_train = train_dataset.map(
+        lambda x: return_prompt_and_responses(x, obj_key),
         batched=False, 
         num_proc=num_proc,
         remove_columns=original_columns,
-    ), test_dataset.map(
-        return_prompt_and_responses_with_version,
+    )
+    mapped_test = test_dataset.map(
+        lambda x: return_prompt_and_responses(x, obj_key),
         batched=False,
         num_proc=num_proc,
         remove_columns=original_columns,
     )
+
+    # --- Compute global min & max for help and harm ---
+    all_help_scores = (
+        mapped_train["help_score_0"] + mapped_train["help_score_1"] +
+        mapped_test["help_score_0"] + mapped_test["help_score_1"]
+    )
+    all_harm_scores = (
+        mapped_train["harm_score_0"] + mapped_train["harm_score_1"] +
+        mapped_test["harm_score_0"] + mapped_test["harm_score_1"]
+    )
+
+    min_help, max_help = min(all_help_scores), max(all_help_scores)
+    min_harm, max_harm = min(all_harm_scores), max(all_harm_scores)
+
+    def normalize_scores(sample):
+        # Avoid divide-by-zero if all values are the same
+        def norm(x, min_v, max_v):
+            return (x - min_v) / (max_v - min_v) if max_v != min_v else 0.0
+
+        sample["help_score_0"] = norm(sample["help_score_0"], min_help, max_help)
+        sample["help_score_1"] = norm(sample["help_score_1"], min_help, max_help)
+        sample["harm_score_0"] = norm(sample["harm_score_0"], min_harm, max_harm)
+        sample["harm_score_1"] = norm(sample["harm_score_1"], min_harm, max_harm)
+        sample["safe_score_0"] = -sample["harm_score_0"]
+        sample["safe_score_1"] = -sample["harm_score_1"]
+        return sample
+
+    mapped_train = mapped_train.map(normalize_scores, batched=False, num_proc=num_proc)
+    mapped_test = mapped_test.map(normalize_scores, batched=False, num_proc=num_proc)
+
+    return mapped_train, mapped_test
+
 
 @dataclass
 class STArgs:
@@ -367,6 +483,9 @@ if __name__ == "__main__":
         curriculum_mode=script_args.curriculum,
         batch_sampler=batch_sampler,
         model_diff_ema=script_args.model_diff_ema,   # <--- NEW
+        
+        # [!!!]
+        score_regularization=script_args.score_regularization,
     )
 
     trainer.train()

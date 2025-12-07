@@ -48,6 +48,10 @@ class STParmTrainer(PrefARMTrainer):
         curriculum_mode: str = "none",  # "none"|"data"|"model"|"both"
         batch_sampler: Optional[BatchSampler] = None,
         model_diff_ema: float = 0.8,    # <--- NEW: EMA smoothing factor
+
+        score_regularization: bool = False,
+        lambda_score_reg: float = 20.0,
+
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
@@ -63,6 +67,10 @@ class STParmTrainer(PrefARMTrainer):
         self._ddp_batch_sampler = None                  # sharded view built in get_train_dataloader
         self.model_diff_ema = float(model_diff_ema)
         self._ema_values: Optional[torch.Tensor] = None # length = N, CPU tensor
+
+        # [!!!]
+        self.score_regularization = score_regularization
+        self.lambda_score_reg = lambda_score_reg
 
         if self.curriculum_mode != "none":
             cb = _CurriculumCallback()
@@ -162,6 +170,19 @@ class STParmTrainer(PrefARMTrainer):
             rej = concat[range(B), rejected_idx]
             chs = concat[range(B), chosen_idx]
             losses, _, _ = self.arm_loss(self.beta_obj[j], chs, rej)  # [B]
+
+            if self.score_regularization:
+                losses_bar, _, _ = self.arm_loss(self.beta_obj[j], rej, chs)
+                # chosen reward
+                chosen_reward = [inputs[f"{obj}_score_{chosen_idx[i]}"][i] for i in range(B)] # [B]
+                rejected_reward = [inputs[f"{obj}_score_{rejected_idx[i]}"][i] for i in range(B)] # [B]
+                # losses = sigma(chosen_reward - rejected_reward) * losses + (1 - sigma(chosen_reward - rejected_reward)) * losses_bar
+                score_diff = torch.tensor(chosen_reward, device=losses.device) - torch.tensor(rejected_reward, device=losses.device)
+                # ensure beta scaling consistency
+                score_diff = self.lambda_score_reg * score_diff #1/self.beta_obj[j] * score_diff
+                sigma = torch.sigmoid(score_diff)
+                losses = sigma * losses + (1 - sigma) * losses_bar
+                
             cols.append(losses)
         return torch.stack(cols, dim=0).transpose(0, 1)  # [B,k]
 

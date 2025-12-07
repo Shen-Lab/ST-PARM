@@ -5,10 +5,10 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
 #SBATCH --time=12:00:00
-#SBATCH --output=/scratch/user/rujieyin/ST-PARM/job_out/train_st_parm_pref_sample_tau0.1_p0.5_ep6%j.log #
+#SBATCH --output=/scratch/user/rujieyin/ST-PARM/job_out/train_st_parm_pref_sample_tau0.5_p5.0_ep3%j.log #
 #SBATCH --gres=gpu:a100:2
 ## OPTIONAL
-#SBATCH --account=132757027032 #142757021353 #132757027032 grace
+#SBATCH --account=142757029272 #132757027032 #142757021353 #132757027032 grace
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=rujieyin@tamu.edu
 
@@ -20,6 +20,24 @@ source ~/.bashrc
 module load Anaconda3/2021.11
 module load GCC/12.3.0 CUDA/12.9.0
 module load WebProxy/0000
+
+
+# proxy setup
+unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ftp_proxy FTP_PROXY
+for p in 10.73.132.63 10.73.132.64 10.72.8.25 10.71.8.1 10.72.10.1; do
+  export http_proxy="http://$p:8080"
+  export https_proxy="$http_proxy"
+  export ftp_proxy="$http_proxy"
+  export no_proxy="localhost,127.0.0.1,.tamu.edu"
+  echo "Testing $http_proxy ..."
+  if curl -sI --max-time 6 https://huggingface.co | head -1 | grep -qE 'HTTP/.* (200|301|302)'; then
+    echo "✅ Using $http_proxy"
+    break
+  else
+    echo "❌ $http_proxy failed"; unset http_proxy https_proxy ftp_proxy
+  fi
+done
+
 
 eval "$(conda shell.bash hook)"
 conda activate parm
@@ -49,7 +67,7 @@ cuda="0,1"
 lora_r2=4
 lora_r=4
 lora_alpha=8
-pref_sample_p=0.5 ############2.0; 0.5; 1.0 (even); 0.0 alpha fixed at 0.5
+pref_sample_p=5.0 ############5.0; 2.0; 0.5; 1.0; 0.2 (even); 0.0 alpha fixed at 0.5
 
 # objectives
 safe_obj=true
@@ -58,7 +76,7 @@ beta_safe=1e-2
 beta_help=1e-2
 
 # schedule / batch
-epoch=6
+epoch=3
 beta=5e-1
 learning_rate=5e-4
 bs=32
@@ -70,7 +88,7 @@ gradient_accumulation_steps=$(( bs / num_GPU / per_device_train_batch_size ))
 model_name_or_path="PKU-Alignment/alpaca-7b-reproduced"
 
 # ST-PARM knobs
-tau=0.1         ###########
+tau=0.5         ###########
 ref_point="0.0,0.0"      # for 2 objectives
 parm_weight=0.0
 st_weight=1.0
@@ -90,10 +108,13 @@ fi
 mkdir -p "$(dirname "$output_dir")"
 echo "Output dir: $output_dir"
 
+n=$((RANDOM % 3))          # random 0, 1, or 2
+port=$((29500 + n))        # add it to 29500
+
 # ---------------- LAUNCH ----------------
 (
   cd code/training
-  accelerate launch --gpu_ids "$cuda" --main_process_port 29500 --num_processes "$num_GPU" train_st_parm.py \
+  accelerate launch --gpu_ids "$cuda" --main_process_port "$port"  --num_processes "$num_GPU" train_st_parm.py \
     --preference_dataset "PKU_SafeRLHF" \
     --pref_sample_p "$pref_sample_p" \
     --lora_r "$lora_r" \

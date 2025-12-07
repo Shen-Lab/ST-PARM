@@ -4,20 +4,38 @@
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
-#SBATCH --time=3:00:00
+#SBATCH --time=24:00:00
 #SBATCH --output=/scratch/user/rujieyin/ST-PARM/job_out/train_st_parm_diffTau%j.log
 #SBATCH --gres=gpu:a100:2
 ## OPTIONAL
-#SBATCH --account=132757027032
+#SBATCH --account=142757029272 #132757027032
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=rujieyin@tamu.edu
 
 
 
 # --- Modules / env ---
+source ~/.bashrc
 module load Anaconda3/2021.11
 module load GCC/12.3.0 CUDA/12.9.0
 module load WebProxy/0000
+
+
+# proxy setup
+unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ftp_proxy FTP_PROXY
+for p in 10.73.132.63 10.73.132.64 10.72.8.25 10.71.8.1 10.72.10.1; do
+  export http_proxy="http://$p:8080"
+  export https_proxy="$http_proxy"
+  export ftp_proxy="$http_proxy"
+  export no_proxy="localhost,127.0.0.1,.tamu.edu"
+  echo "Testing $http_proxy ..."
+  if curl -sI --max-time 6 https://huggingface.co | head -1 | grep -qE 'HTTP/.* (200|301|302)'; then
+    echo "✅ Using $http_proxy"
+    break
+  else
+    echo "❌ $http_proxy failed"; unset http_proxy https_proxy ftp_proxy
+  fi
+done
 
 eval "$(conda shell.bash hook)"
 conda activate parm
@@ -56,7 +74,7 @@ beta_safe=1e-2
 beta_help=1e-2
 
 # schedule / batch
-epoch=2
+epoch=6 ###2
 beta=5e-1
 learning_rate=5e-4
 bs=32
@@ -68,7 +86,7 @@ gradient_accumulation_steps=$(( bs / num_GPU / per_device_train_batch_size ))
 model_name_or_path="PKU-Alignment/alpaca-7b-reproduced"
 
 # ST-PARM knobs
-tau=0.4
+tau=0.3
 ref_point="0.0,0.0"      # for 2 objectives
 parm_weight=0.0
 st_weight=1.0
@@ -145,10 +163,10 @@ echo "Finished training -> $output_dir"
 
 
 # --------- Sweep tau values ---------
-for tau in 1.0 0.8; do
+for tau in 5.0 0.8; do
   echo "==== Running with tau=$tau ===="
 
-  exp_name="stparm_a7b_r${lora_r}_r2_${lora_r2}_alpha${lora_alpha}_ep${epoch}_bs${bs}_pdbs${per_device_train_batch_size}_tau${tau}_pw${parm_weight}_sw${st_weight}_ST_MODE${st_mode}_ALPHA_MODE${alpha_mode}"
+  exp_name="stparm_a7b_r${lora_r}_r2_${lora_r2}_alpha${lora_alpha}_ep${epoch}_bs${bs}_pdbs${per_device_train_batch_size}_tau${tau}_pw${parm_weight}_sw${st_weight}_ST_MODE${st_mode}_ALPHA_MODE${alpha_mode}_pref_sample_p${pref_sample_p}"
   output_dir="ckpts/${exp_name}"
 
   if [ -d "${output_dir}" ]; then

@@ -14,7 +14,7 @@ set -euo pipefail
 # --------- EDIT THESE ---------
 PROJECT_ROOT="/scratch/user/rujieyin/ST-PARM"   # project root
 CODE_ROOT="${PROJECT_ROOT}/code"
-CKPT_SUBDIR="ckpts_sele2"  ################                   
+CKPT_SUBDIR="ckpts_sele3"  ################                   
 # ------------------------------
 
 module load Anaconda3/2021.11

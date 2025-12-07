@@ -9,9 +9,14 @@
 # Always keep the .gitignore itself
 !.gitignore
 
-# ignore any .log .json files
+
+# Ignore all __pycache__ directories
+**/__pycache__/
+
+# ignore any .log .json files for data
 *.log
 *.json
+*.csv
 
 
 # ckpts
@@ -30,3 +35,21 @@
 
 # logs
 ./logs
+
+# safe-rlhf whole folder
+./safe-rlhf
+
+# plots
+./code/training/plots
+
+# wandb
+wandb/
+
+# prollama-gfp
+./prollama-gfp
+
+# TemBERTure
+./TemBERTure
+
+
+
