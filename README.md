@@ -2,6 +2,9 @@
 
 ## Installation
 Our code is based on [TRL](https://github.com/huggingface/trl) and [PEFT](https://github.com/huggingface/peft) for training and [Model_Arithmetic](https://github.com/eth-sri/language-model-arithmetic) for inference. 
+
+The data is stored in the [zenodo record] (https://zenodo.org/records/17850331?preview=1&token=eyJhbGciOiJIUzUxMiJ9.eyJpZCI6ImYyOGU0MjFlLTEwMGQtNGY1MS1iNDc5LWQzYzY2MDA3NDdiMSIsImRhdGEiOnt9LCJyYW5kb20iOiI5ZTViN2VhYTUzNTlkNTczNDc3M2Y2NjY4ZWE1MDFhOCJ9.ZTLZg_VHQL6dlPKeD2k-_6Yb3urcZKqCztgFwlLvkgp-7A2I82jxI3QHNscWaaujdhboNKkT4bST-Hfp33V0CA).
+
 ```
 conda create -n parm python=3.10
 conda activate parm
