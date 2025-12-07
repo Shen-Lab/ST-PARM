@@ -45,16 +45,20 @@ python relabel.py
 
 ## Training
 The training job script for slurm system is provided in the train folder:
+```
 train
 ├── GFP
 │   └── train_stparm_prollama_score_reg_8gpu.sh
 ├── train_stparm_none_score_reg.sh
 └── train_stparm_prollama_score_reg_8gpu.sh
+```
 
 ## Evaluation
 The evaluation job script for slurm system is provided in the eval folder:
+```
 eval
 ├── GFP
 │   └── eval_all_ckpts_GFP.sh
 ├── eval_all_ckpts.sh
 └── eval_all_ckpts_protein.sh
+```
