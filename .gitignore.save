@@ -1,0 +1,42 @@
+# -----------------------------
+# 0) Ignore EVERYTHING by default
+# -----------------------------
+*
+
+# Allow traversing directories so un-ignores below can match deep files
+!*/
+
+# Always keep the .gitignore itself
+!.gitignore
+
+# ignore any .log .json files for data
+*.log
+*.json
+
+
+# ckpts
+./code/ckpts/*
+!./code/ckpts/.gitkeep
+
+./code/ckpts_sele
+./code/ckpts_sele2
+./code/ckpts_sele3
+./code/ckpts_sele4
+./code/ckpts_sele5
+
+# jobs job_out
+./jobs
+./job_out
+
+# logs
+./logs
+
+# safe-rlhf whole folder
+./safe-rlhf
+
+# other files for testing purpose
+./rename_json.sh    
+./train_stparm_prollama.sh
+./mv_ckpts_forEval.sh
+./run.ipynb
+

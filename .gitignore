@@ -1,60 +1,37 @@
-# -----------------------------
-# 0) Ignore EVERYTHING by default
-# -----------------------------
-*
+# Ignore Python caches
+__pycache__/
 
-# Allow traversing directories so un-ignores below can match deep files
-!*/
-
-# Always keep the .gitignore itself
-!.gitignore
-
-
-# Ignore all __pycache__ directories
-**/__pycache__/
-
-# ignore any .log .json files for data
+# Ignore log/data-like files
 *.log
 *.json
 *.csv
 
+# Checkpoints
+code/ckpts/*
+!code/ckpts/.gitkeep
 
-# ckpts
-./code/ckpts/*
-!./code/ckpts/.gitkeep
+code/ckpts_sele/
+code/ckpts_sele2/
+code/ckpts_sele3/
+code/ckpts_sele4/
+code/ckpts_sele5/
 
-./code/ckpts_sele
-./code/ckpts_sele2
-./code/ckpts_sele3
-./code/ckpts_sele4
-./code/ckpts_sele5
+# Jobs and outputs
+jobs/
+job_out/
 
-# jobs job_out
-./jobs
-./job_out
+# Logs
+logs/
 
-# logs
-./logs
+# External / large projects
+safe-rlhf/
+prollama-gfp/
+TemBERTure/
 
-# safe-rlhf whole folder
-./safe-rlhf
+# Training plots
+code/training/plots/
 
-# plots
-./code/training/plots
-
-# wandb
+# wandb runs
 wandb/
 
-# prollama-gfp
-./prollama-gfp
-
-# TemBERTure
-./TemBERTure
-
-# Allow MosPro folder and all its files
-!MosPro/**
-
-
-
-
-safe-rlhf/
+# (MosPro is tracked normally; nothing needed here)
