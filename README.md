@@ -37,6 +37,9 @@ git clone https://github.com/ibmm-unibe-ch/TemBERTure.git
 
 pip install -r requirements.txt
 
+pip install adapters==1.0.1
+pip install biopython
+
 ```
 
 ## Preparing Data
